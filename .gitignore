@@ -1,0 +1,7 @@
+__pycache__/
+.streamlit/secrets.toml
+secrets.toml*
+*.json
+hasil_perbandingan/
+hasil_skrip/
+*.log
