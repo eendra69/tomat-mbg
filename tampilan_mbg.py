@@ -1,10 +1,85 @@
-"""Komponen Streamlit yang dipakai bersama oleh app.py (GA) dan app_milp.py (MILP)."""
+"""Komponen Streamlit yang dipakai bersama oleh app.py (GA), app_milp.py (MILP), dan app_bandingkan.py."""
 import json
+import os
 
 import pandas as pd
 import streamlit as st
 
 import model_mbg as mm
+
+# Identitas & warna TOMAT MBG (warna tema lengkap ada di .streamlit/config.toml)
+NAMA_APLIKASI = "TOMAT MBG"
+KEPANJANGAN = "Takar · Optimasi · Menu · Atur dapur · Terpadu"
+TAGLINE = "Asisten AI perencana menu & belanja untuk dapur SPPG Makan Bergizi Gratis"
+PENYUSUN = "Disusun oleh Indra Cahyadi | Universitas Trunojoyo Madura"
+WARNA_TOMAT, WARNA_NAVY, WARNA_DAUN = "#C83A24", "#2F3D4F", "#5B8351"
+WARNA_SOROT = "#FBE4DF"  # latar sel yang berbeda
+_ASET = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
+LOGO, IKON = os.path.join(_ASET, "tomat_logo.png"), os.path.join(_ASET, "tomat_ikon.png")
+
+_CSS = f"""
+<style>
+.block-container {{ padding-top: 2rem; }}
+.tomat-eyebrow {{ color: {WARNA_TOMAT}; font-size: .8rem; font-weight: 600; letter-spacing: .12em;
+                  text-transform: uppercase; margin: 0 0 .25rem 0; }}
+.tomat-judul {{ color: {WARNA_NAVY}; font-size: 2rem; font-weight: 700; line-height: 1.2; margin: 0 0 .5rem 0; }}
+.tomat-sub {{ color: #4A5868; font-size: 1.05rem; line-height: 1.55; margin: 0; max-width: 60rem; }}
+.tomat-merek {{ color: {WARNA_NAVY}; font-weight: 700; font-size: 1.15rem; margin: 0; }}
+.tomat-kepanjangan {{ color: #5A6878; font-size: .78rem; line-height: 1.4; margin: .1rem 0 0 0; }}
+.tomat-penyusun {{ color: #7A8794; font-size: .75rem; line-height: 1.4; margin-top: 1.5rem; }}
+.st-key-tomat_header {{ background: #FFFFFF; padding: 1.25rem 1.5rem; }}
+[data-testid="stMetric"] {{ background: #FFFFFF; border: 1px solid #DCE3E4; border-radius: .6rem;
+                            padding: .9rem 1rem; }}
+</style>
+"""
+
+
+def atur_halaman(judul_tab):
+    """Panggil paling awal di tiap aplikasi: judul tab, ikon, gaya tambahan, dan merek di sidebar."""
+    st.set_page_config(page_title=f"{judul_tab} · {NAMA_APLIKASI}", page_icon=IKON, layout="wide")
+    st.markdown(_CSS, unsafe_allow_html=True)
+    with st.sidebar:
+        c1, c2 = st.columns([1, 3], vertical_alignment="center")
+        c1.image(IKON, width=56)
+        c2.markdown(f'<div class="tomat-merek">{NAMA_APLIKASI}</div>'
+                    f'<div class="tomat-kepanjangan">{KEPANJANGAN}</div>', unsafe_allow_html=True)
+        st.divider()
+
+
+def header(eyebrow, judul, subjudul):
+    with st.container(border=True, key="tomat_header"):
+        c1, c2 = st.columns([1, 7], vertical_alignment="center")
+        c1.image(LOGO, width="stretch")
+        c2.markdown(f'<div class="tomat-eyebrow">{eyebrow}</div><div class="tomat-judul">{judul}</div>'
+                    f'<div class="tomat-sub">{subjudul}</div>', unsafe_allow_html=True)
+
+
+DURASI_DEFAULT = 499  # detik; batas waktu awal GA dan MILP
+
+
+def sidebar_berhenti_ga(cfg):
+    """Kriteria berhenti GA: batas waktu (default) atau jumlah generasi. Disimpan di cfg['batas_waktu_ga']."""
+    mode = st.sidebar.radio("GA berhenti setelah", ["Batas waktu", "Jumlah generasi"], horizontal=True,
+        help="Batas waktu: GA terus berevolusi sampai waktu habis, jadi jumlah generasinya bergantung kecepatan "
+             "komputer dan seed yang sama bisa memberi jadwal sedikit berbeda. Jumlah generasi: seed yang sama "
+             "selalu memberi jadwal yang sama.")
+    if mode == "Batas waktu":
+        cfg['batas_waktu_ga'] = int(st.sidebar.number_input("Batas waktu GA (detik)", min_value=10, max_value=3600,
+                                                            value=DURASI_DEFAULT, step=10))
+    else:
+        cfg['batas_waktu_ga'] = None
+        cfg['generasi'] = int(st.sidebar.number_input("Jumlah generasi", min_value=10, max_value=100000,
+                                                      value=300, step=50))
+
+
+def teks_progres_ga(cfg, gen, progres):
+    if cfg.get('batas_waktu_ga'):
+        return f"Generasi {gen:,} · {progres * cfg['batas_waktu_ga']:.0f}/{cfg['batas_waktu_ga']} detik"
+    return f"Generasi {gen:,}/{cfg['generasi']:,}"
+
+
+def penyusun_sidebar():
+    st.sidebar.markdown(f'<div class="tomat-penyusun">{TAGLINE}<br>{PENYUSUN}</div>', unsafe_allow_html=True)
 
 
 @st.cache_data(ttl=600)
@@ -16,9 +91,9 @@ def muat_data(_v="v7-kelompok-bahan"):  # ganti _v untuk membuang cache lama
 
 def muat_data_atau_berhenti():
     try:
-        with st.spinner('Menghubungkan ke Google Sheets...'):
+        with st.spinner('Memuat data dapur dari Google Sheets...'):
             raw = muat_data()
-        st.success("✅ Data berhasil dimuat dari Google Sheets!")
+        st.caption(":material/check_circle: Data menu, resep, harga, dan target gizi terbaru sudah dimuat.")
         return raw
     except Exception as e:
         st.error(f"Gagal mengambil data: {e}")

@@ -4,9 +4,10 @@ Memakai model yang sama dengan app.py (GA) dan app_milp.py (MILP), sehingga hasi
 dengan aplikasi untuk parameter dan seed yang sama.
 
 Contoh (jalankan dari folder yang berisi .streamlit/secrets.toml):
-    python skrip_mbg.py ga                         # GA, seed 42
+    python skrip_mbg.py ga                         # GA, seed 42, berhenti setelah 499 detik
+    python skrip_mbg.py ga --batas-waktu 0         # GA berhenti setelah --generasi (default 300)
     python skrip_mbg.py ga --seed 42,43,44         # GA, tiga jadwal alternatif
-    python skrip_mbg.py milp                       # MILP, batas waktu 300 detik
+    python skrip_mbg.py milp                       # MILP, batas waktu 499 detik
     python skrip_mbg.py milp --time-limit 600 --kecil 120 --besar 250
     python skrip_mbg.py ga --help                  # semua parameter
 
@@ -46,11 +47,13 @@ def baca_argumen():
     sub = parser.add_subparsers(dest="metode", required=True)
     ga = sub.add_parser("ga", parents=[induk], help="Algoritma Genetika")
     ga.add_argument("--seed", default="42", help="Satu seed atau daftar dipisah koma, mis. 42,43,44 (default 42)")
-    ga.add_argument("--generasi", type=int, default=300, help="Jumlah generasi (default 300)")
+    ga.add_argument("--batas-waktu", type=int, default=499,
+                    help="GA berhenti setelah sekian detik (default 499). 0 = berhenti setelah --generasi")
+    ga.add_argument("--generasi", type=int, default=300, help="Jumlah generasi bila --batas-waktu 0 (default 300)")
     ga.add_argument("--populasi", type=int, default=200, help="Ukuran populasi (default 200)")
     milp = sub.add_parser("milp", parents=[induk], help="Mixed Integer Linear Programming")
     milp.add_argument("--solver", default="highs", choices=["highs", "cbc"], help="Solver (default highs)")
-    milp.add_argument("--time-limit", type=int, default=300, help="Batas waktu solver dalam detik (default 300)")
+    milp.add_argument("--time-limit", type=int, default=499, help="Batas waktu solver dalam detik (default 499)")
     return parser.parse_args()
 
 
@@ -117,13 +120,18 @@ def main():
 
     if a.metode == "ga":
         for seed in [int(s) for s in a.seed.split(",") if s.strip()]:
-            def lapor(gen, total, fitness, biaya):
-                if gen == total or gen % 50 == 0:
-                    print(f"  seed {seed}: generasi {gen}/{total}, fitness terbaik Rp {fitness:,.0f}")
-            h = mm.jalankan_ga(M, seed, callback=lapor)
+            batas = a.batas_waktu or None
+            tercetak = [-1]
+
+            def lapor(gen, progres, fitness, biaya):
+                langkah = int(progres * 10)  # cetak tiap 10%
+                if langkah > tercetak[0]:
+                    tercetak[0] = langkah
+                    print(f"  seed {seed}: {progres:.0%}, generasi {gen:,}, fitness terbaik Rp {fitness:,.0f}")
+            h = mm.jalankan_ga(M, seed, callback=lapor, batas_waktu=batas)
             path = os.path.join(a.output, f"jadwal_ga_seed{seed}_{stempel}.xlsx")
             metrik = simpan_excel(path, M, h['kromosom'], {
-                "Metode": "Algoritma Genetika", "Seed": seed, "Generasi": cfg['generasi'],
+                "Metode": "Algoritma Genetika", "Seed": seed, "Batas waktu (detik)": batas or "-", "Generasi": h['generasi'],
                 "Populasi": cfg['populasi'], "Waktu (detik)": round(h['waktu'], 1)})
             cetak(f"GA seed {seed} ({h['waktu']:.1f} detik)", M, h['kromosom'], metrik, path)
     else:

@@ -3,9 +3,11 @@ import streamlit as st
 import model_mbg as mm
 import tampilan_mbg as ui
 
-# Konfigurasi Halaman Streamlit
-st.set_page_config(page_title="TOMAT MBG (MILP)", layout="wide")
-st.title("🍲 TOMAT MBG - Optimasi Menu MBG dengan MILP")
+ui.atur_halaman("Rencana Paling Hemat")
+ui.header("Rencana paling hemat · MILP",
+          "Temukan jadwal menu dengan biaya terendah",
+          "Mesin optimasi menghitung kombinasi menu termurah yang tetap memenuhi target gizi dan seluruh aturan "
+          "dapur, lalu menyiapkan daftar belanja per supplier.")
 
 raw = ui.muat_data_atau_berhenti()
 cfg = ui.sidebar_parameter()
@@ -13,8 +15,9 @@ cfg = ui.sidebar_parameter()
 st.sidebar.subheader("🧮 Pengaturan Solver MILP")
 SOLVER = st.sidebar.selectbox("Solver", ["highs", "cbc"], index=0,
     help="HiGHS (paket highspy) umumnya jauh lebih cepat. Bila highspy tidak terpasang, otomatis memakai CBC.")
-BATAS_WAKTU = int(st.sidebar.number_input("Batas waktu solver (detik)", min_value=10, max_value=3600, value=300, step=30,
+BATAS_WAKTU = int(st.sidebar.number_input("Batas waktu solver (detik)", min_value=10, max_value=3600, value=ui.DURASI_DEFAULT, step=10,
     help="Bila batas waktu tercapai, jadwal terbaik yang sudah ditemukan tetap ditampilkan beserta selisih maksimalnya dari optimum."))
+ui.penyusun_sidebar()
 
 try:
     M = mm.siapkan_model(raw, cfg)
@@ -24,7 +27,7 @@ except (IndexError, KeyError) as e:
 ui.tampilkan_peringatan_data(M)
 ui.tampilkan_aturan(M)
 
-if st.button("🧮 Hitung Jadwal Optimal (MILP)", type="primary"):
+if st.button("Hitung rencana paling hemat", type="primary", icon=":material/savings:"):
     with st.spinner(f"Solver {SOLVER.upper()} sedang mencari jadwal optimal (maks. {BATAS_WAKTU} detik)..."):
         try:
             hasil = mm.jalankan_milp(M, time_limit=BATAS_WAKTU, solver=SOLVER, log_path=None)

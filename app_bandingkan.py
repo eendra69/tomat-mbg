@@ -5,23 +5,27 @@ import streamlit as st
 import model_mbg as mm
 import tampilan_mbg as ui
 
-# Konfigurasi Halaman Streamlit
-st.set_page_config(page_title="TOMAT MBG (GA vs MILP)", layout="wide")
-st.title("⚖️ TOMAT MBG - Perbandingan Algoritma Genetika vs MILP")
-st.caption("Kedua metode memakai data, aturan, dan fungsi tujuan (fitness) yang sama. Nilai lebih rendah = lebih baik.")
+ui.atur_halaman("Bandingkan Rencana")
+ui.header("Bandingkan rencana menu",
+          "Pilih rencana menu terbaik untuk minggu ini",
+          "Dua mesin perencana menyusun jadwal dari data, target gizi, dan aturan dapur yang sama. "
+          "Bandingkan biaya, gizi, dan keragaman menu dalam satu layar. "
+          "Skor yang lebih rendah berarti rencana lebih hemat dan lebih patuh aturan.")
 
 raw = ui.muat_data_atau_berhenti()
 cfg = ui.sidebar_parameter()
 
 st.sidebar.subheader("⚖️ Pengaturan Perbandingan")
-BATAS_WAKTU = int(st.sidebar.number_input("Batas waktu MILP (detik)", min_value=10, max_value=3600, value=60, step=10,
-    help="60 detik biasanya cukup untuk menemukan jadwal (hampir) optimal. Pembuktian optimalitas bisa butuh ~6 menit."))
+BATAS_WAKTU = int(st.sidebar.number_input("Batas waktu MILP (detik)", min_value=10, max_value=3600,
+    value=ui.DURASI_DEFAULT, step=10,
+    help="MILP berhenti lebih awal bila optimalitas sudah terbukti (biasanya ±6 menit untuk data ini)."))
 SOLVER = st.sidebar.selectbox("Solver MILP", ["highs", "cbc"], index=0)
 SEED_AWAL = int(st.sidebar.number_input("Seed GA pertama", min_value=0, value=42, step=1))
 JUMLAH_SEED = int(st.sidebar.number_input("Jumlah seed GA", min_value=1, max_value=30, value=1, step=1,
-    help="Lebih dari 1 seed menunjukkan variasi jadwal GA. Tiap seed ±15 detik."))
-cfg['generasi'] = int(st.sidebar.number_input("Jumlah generasi GA", min_value=10, max_value=5000, value=300, step=50))
+    help="Lebih dari 1 seed menunjukkan variasi jadwal GA. Seed dijalankan bergantian, masing-masing selama batas waktu GA."))
+ui.sidebar_berhenti_ga(cfg)
 cfg['populasi'] = int(st.sidebar.number_input("Ukuran populasi GA", min_value=10, max_value=2000, value=200, step=50))
+ui.penyusun_sidebar()
 pengaturan = dict(cfg=dict(cfg), batas_waktu=BATAS_WAKTU, solver=SOLVER, seed_awal=SEED_AWAL, jumlah_seed=JUMLAH_SEED)
 
 try:
@@ -32,18 +36,18 @@ except (IndexError, KeyError) as e:
 ui.tampilkan_peringatan_data(M)
 ui.tampilkan_aturan(M)
 
-if st.button("⚖️ Bandingkan GA vs MILP", type="primary"):
+if st.button("Bandingkan rencana", type="primary", icon=":material/compare_arrows:"):
     seeds = list(range(SEED_AWAL, SEED_AWAL + JUMLAH_SEED))
     progress = st.progress(0.0)
     status = st.empty()
     hasil_ga = []
     for i, seed in enumerate(seeds):
-        def lapor(gen, total, fitness, biaya, i=i, seed=seed):
-            progress.progress(0.5 * (i + gen / total) / len(seeds))
-            status.text(f"GA seed {seed} ({i + 1}/{len(seeds)}) | Generasi {gen}/{total} | "
+        def lapor(gen, progres, fitness, biaya, i=i, seed=seed):
+            progress.progress(0.5 * (i + progres) / len(seeds))
+            status.text(f"GA seed {seed} ({i + 1}/{len(seeds)}) | {ui.teks_progres_ga(cfg, gen, progres)} | "
                         f"Fitness terbaik sementara: Rp {fitness:,.0f}")
-        h = mm.jalankan_ga(M, seed, callback=lapor)
-        hasil_ga.append(dict(seed=seed, kromosom=h['kromosom'], waktu=h['waktu']))
+        h = mm.jalankan_ga(M, seed, callback=lapor, batas_waktu=cfg['batas_waktu_ga'])
+        hasil_ga.append(dict(seed=seed, kromosom=h['kromosom'], waktu=h['waktu'], generasi=h['generasi']))
 
     progress.progress(0.5)
     status.text(f"MILP ({SOLVER.upper()}) sedang mencari jadwal optimal (maks. {BATAS_WAKTU} detik)...")
@@ -59,8 +63,9 @@ if st.button("⚖️ Bandingkan GA vs MILP", type="primary"):
 
 H = st.session_state.get('hasil_banding')
 if not H:
-    st.info("Klik **⚖️ Bandingkan GA vs MILP**. Waktu tunggu ≈ "
-            f"{JUMLAH_SEED * 15 + BATAS_WAKTU} detik (GA ±15 detik per seed + MILP maks. {BATAS_WAKTU} detik).")
+    st.info("Klik **Bandingkan rencana** untuk mulai. Waktu tunggu ≈ "
+            f"{(JUMLAH_SEED * (cfg['batas_waktu_ga'] or 15) + BATAS_WAKTU) / 60:.0f} menit "
+            f"(GA {cfg['batas_waktu_ga'] or '±15'} detik per seed + MILP maks. {BATAS_WAKTU} detik).")
     st.stop()
 
 if H['pengaturan'] != pengaturan:
@@ -82,7 +87,7 @@ for g in H['ga']:
     baris_seed.append({"Seed": g['seed'], "Fitness (Rp)": m['fitness'], "Gap fitness (%)": gap(m['fitness'], m_milp['fitness']),
                        "Biaya riil (Rp)": m['biaya_riil'], "Gap biaya riil (%)": gap(m['biaya_riil'], m_milp['biaya_riil']),
                        "Menu unik": m['menu_unik'], "Gizi di luar rentang": m['gizi_di_luar_rentang'],
-                       "Aturan wajib dilanggar": m['aturan_wajib_dilanggar'], "Waktu (detik)": g['waktu']})
+                       "Aturan wajib dilanggar": m['aturan_wajib_dilanggar'], "Generasi": g.get('generasi'), "Waktu (detik)": g['waktu']})
 df_seed = pd.DataFrame(baris_seed)
 i_terbaik = int(df_seed["Fitness (Rp)"].idxmin())
 
@@ -141,7 +146,7 @@ grafik = alt.Chart(biaya_harian).mark_bar().encode(
     xOffset=alt.XOffset("Metode:N", sort=[label_milp, label_ga]),
     y=alt.Y("Biaya Harian:Q", title="Rp"),
     color=alt.Color("Metode:N", sort=[label_milp, label_ga],
-                    scale=alt.Scale(range=["#14213D", "#2A78D6"]), legend=alt.Legend(orient="top", title=None, labelLimit=0)),
+                    scale=alt.Scale(range=[ui.WARNA_NAVY, ui.WARNA_TOMAT]), legend=alt.Legend(orient="top", title=None, labelLimit=0)),
     tooltip=["Metode", "Hari", alt.Tooltip("Biaya Harian:Q", format=",.0f")],
 ).properties(height=320)
 st.altair_chart(grafik, width="stretch")
@@ -156,7 +161,7 @@ kiri, kanan = st.columns(2)
 kiri.markdown(f"**{label_milp}**")
 kiri.dataframe(j_milp, width="stretch")
 kanan.markdown(f"**{label_ga}** — {int(beda.values.sum())} dari {beda.size} menu berbeda")
-kanan.dataframe(j_ga.style.apply(lambda _: beda.replace({True: "background-color: #FFE8A3", False: ""}), axis=None),
+kanan.dataframe(j_ga.style.apply(lambda _: beda.replace({True: f"background-color: {ui.WARNA_SOROT}", False: ""}), axis=None),
                 width="stretch")
 
 # ---------- Variasi beberapa seed ----------
@@ -179,4 +184,4 @@ with tab_milp:
     ui.tampilkan_hasil(M, milp['kromosom'], judul=f"{label_milp} — {milp['status']}",
                        catatan=f"Model: {milp['n_variabel']:,} variabel, {milp['n_kendala']:,} kendala.")
 with tab_ga:
-    ui.tampilkan_hasil(M, ga['kromosom'], judul=f"{label_ga} — {M['cfg']['generasi']} generasi, {ga['waktu']:.0f} detik")
+    ui.tampilkan_hasil(M, ga['kromosom'], judul=f"{label_ga} — {ga.get('generasi') or M['cfg']['generasi']:,} generasi, {ga['waktu']:.0f} detik")

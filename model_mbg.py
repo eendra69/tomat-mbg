@@ -351,10 +351,12 @@ def hitung_fitness(M, kromosom, rinci=False):
 # ==========================================
 # ALGORITMA GENETIKA
 # ==========================================
-def jalankan_ga(M, seed, callback=None):
+def jalankan_ga(M, seed, callback=None, batas_waktu=None):
     """GA: seleksi turnamen (k=3), crossover satu titik di batas hari (p=0,8),
     mutasi per gen dalam kategori yang sama (p=0,1), elitisme 1 individu.
-    callback(generasi, total, fitness_terbaik, biaya_terbaik) dipanggil tiap generasi."""
+    Berhenti setelah cfg['generasi'] generasi, atau bila batas_waktu (detik) diisi,
+    setelah waktu itu habis (jumlah generasi lalu bergantung kecepatan komputer).
+    callback(generasi, progres_0_sampai_1, fitness_terbaik, biaya_terbaik) dipanggil tiap generasi."""
     cfg = M['cfg']
     km = M['kategori_menu']
     rng = random.Random(int(seed))
@@ -381,14 +383,21 @@ def jalankan_ga(M, seed, callback=None):
     populasi = [individu_acak() for _ in range(cfg['populasi'])]
     terbaik, fit_terbaik, biaya_terbaik = None, float('inf'), 0.0
     riwayat = []
-    for gen in range(cfg['generasi']):
+    gen = 0
+    while True:
+        lewat = time.perf_counter() - t0
+        if (gen >= cfg['generasi']) if batas_waktu is None else (gen > 0 and lewat >= batas_waktu):
+            break
         nilai = [hitung_fitness(M, ind) for ind in populasi]
         for ind, (fit, biaya, _) in zip(populasi, nilai):
             if fit < fit_terbaik:
                 terbaik, fit_terbaik, biaya_terbaik = ind, fit, biaya
         riwayat.append(fit_terbaik)
+        gen += 1
         if callback:
-            callback(gen + 1, cfg['generasi'], fit_terbaik, biaya_terbaik)
+            progres = (gen / cfg['generasi'] if batas_waktu is None
+                       else min((time.perf_counter() - t0) / batas_waktu, 1.0))
+            callback(gen, progres, fit_terbaik, biaya_terbaik)
         baru = [terbaik]
         while len(baru) < cfg['populasi']:
             i1, i2 = turnamen(populasi, nilai), turnamen(populasi, nilai)
@@ -400,7 +409,7 @@ def jalankan_ga(M, seed, callback=None):
         populasi = baru
 
     return dict(seed=seed, kromosom=list(terbaik), fitness=fit_terbaik, riwayat=riwayat,
-                waktu=time.perf_counter() - t0)
+                generasi=gen, waktu=time.perf_counter() - t0)
 
 
 # ==========================================

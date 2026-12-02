@@ -1,0 +1,25 @@
+# Tema TOMAT MBG: merah tomat, biru tua, hijau daun di atas latar putih kehijauan.
+[theme]
+base = "light"
+primaryColor = "#C83A24"
+backgroundColor = "#F7F9F9"
+secondaryBackgroundColor = "#EDF2F2"
+textColor = "#2F3D4F"
+borderColor = "#DCE3E4"
+dataframeHeaderBackgroundColor = "#EDF2F2"
+redColor = "#C83A24"
+greenColor = "#4F7A46"
+blueColor = "#3B5A7A"
+orangeColor = "#D98A2B"
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+headingFontWeights = [700, 650, 600]
+baseRadius = "0.6rem"
+showSidebarBorder = true
+chartCategoricalColors = ["#2F3D4F", "#C83A24", "#5B8351", "#D98A2B"]
+
+[theme.sidebar]
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F3F6F6"
+
+[client]
+toolbarMode = "minimal"
